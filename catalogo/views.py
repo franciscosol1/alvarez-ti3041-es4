@@ -10,6 +10,7 @@ from django.shortcuts import redirect, render
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 
 from .forms import ConsultaClienteForm, ProductoForm
 from .models import ConsultaCliente, Producto
@@ -23,11 +24,13 @@ STOCK_CRITICO_UMBRAL = 5
 class ProductoListAPIView(ListCreateAPIView):
     queryset = Producto.objects.all()
     serializer_class = ProductoSerializer
+    permission_classes = (IsAuthenticatedOrReadOnly,)
 
 
 class ProductoDetailAPIView(RetrieveUpdateDestroyAPIView):
     queryset = Producto.objects.all()
     serializer_class = ProductoSerializer
+    permission_classes = (IsAuthenticatedOrReadOnly,)
 
 
 IMAGENES_PRODUCTOS = {

@@ -5,6 +5,7 @@ from django.test import TestCase
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from .models import ConsultaCliente, Producto
 from .views import STOCK_CRITICO_UMBRAL
@@ -12,12 +13,28 @@ from .views import STOCK_CRITICO_UMBRAL
 
 class ProductoAPITests(TestCase):
     def setUp(self):
+        self.client = APIClient()
+        get_user_model().objects.create_superuser(
+            username='api-superuser',
+            password='test-password',
+        )
         self.producto = Producto.objects.create(
             nombre='Martillo',
             categoria='Herramientas',
             precio='12.50',
             stock=5,
         )
+
+    def authenticate_superuser(self):
+        response = self.client.post(
+            '/api/token/',
+            data='{"username":"api-superuser","password":"test-password"}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        tokens = response.json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        return tokens
 
     def test_product_list_returns_json_with_all_products(self):
         response = self.client.get('/api/productos/')
@@ -50,6 +67,7 @@ class ProductoAPITests(TestCase):
         self.assertEqual(response['Content-Type'], 'application/json')
 
     def test_product_create_returns_created_product(self):
+        self.authenticate_superuser()
         response = self.client.post(
             '/api/productos/',
             data='{"nombre":"Taladro","categoria":"Herramientas","precio":"89.90","stock":3}',
@@ -61,6 +79,7 @@ class ProductoAPITests(TestCase):
         self.assertTrue(Producto.objects.filter(nombre='Taladro').exists())
 
     def test_product_update_supports_put_and_patch(self):
+        self.authenticate_superuser()
         put_response = self.client.put(
             f'/api/productos/{self.producto.pk}/',
             data='{"nombre":"Martillo reforzado","categoria":"Herramientas","precio":"15.00","stock":8}',
@@ -78,12 +97,14 @@ class ProductoAPITests(TestCase):
         self.assertEqual(patch_response.json()['stock'], 10)
 
     def test_product_delete_returns_no_content_and_removes_product(self):
+        self.authenticate_superuser()
         response = self.client.delete(f'/api/productos/{self.producto.pk}/')
 
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
 
     def test_invalid_product_data_returns_400(self):
+        self.authenticate_superuser()
         response = self.client.post(
             '/api/productos/',
             data='{"nombre":"Taladro","categoria":"Herramientas","precio":"0","stock":-1}',
@@ -93,6 +114,79 @@ class ProductoAPITests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('precio', response.json())
         self.assertIn('stock', response.json())
+
+    def test_reads_are_public_and_writes_require_authentication(self):
+        self.assertEqual(self.client.get('/api/productos/').status_code, 200)
+        self.assertEqual(
+            self.client.get(f'/api/productos/{self.producto.pk}/').status_code,
+            200,
+        )
+
+        payload = '{"nombre":"Taladro","categoria":"Herramientas","precio":"89.90","stock":3}'
+        for method, url, data in (
+            ('post', '/api/productos/', payload),
+            ('put', f'/api/productos/{self.producto.pk}/', payload),
+            ('patch', f'/api/productos/{self.producto.pk}/', '{"stock":8}'),
+            ('delete', f'/api/productos/{self.producto.pk}/', None),
+        ):
+            request = getattr(self.client, method)
+            if data is None:
+                response = request(url)
+            else:
+                response = request(url, data=data, content_type='application/json')
+            self.assertEqual(response.status_code, 401, method.upper())
+
+    def test_invalid_token_is_rejected_and_superuser_can_refresh_and_write(self):
+        invalid_credentials_response = self.client.post(
+            '/api/token/',
+            data='{"username":"api-superuser","password":"incorrect-password"}',
+            content_type='application/json',
+        )
+        self.assertEqual(invalid_credentials_response.status_code, 401)
+
+        response = self.client.post(
+            '/api/productos/',
+            data='{"nombre":"Taladro","categoria":"Herramientas","precio":"89.90","stock":3}',
+            content_type='application/json',
+            HTTP_AUTHORIZATION='Bearer invalid-token',
+        )
+        self.assertEqual(response.status_code, 401)
+
+        self.client.credentials()
+        token_pair = self.authenticate_superuser()
+        response = self.client.post(
+            '/api/productos/',
+            data='{"nombre":"Taladro","categoria":"Herramientas","precio":"89.90","stock":3}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 201)
+
+        refresh_response = self.client.post(
+            '/api/token/refresh/',
+            data=f'{{"refresh":"{token_pair["refresh"]}"}}',
+            content_type='application/json',
+        )
+        self.assertEqual(refresh_response.status_code, 200)
+        refreshed_tokens = refresh_response.json()
+        self.assertNotEqual(refreshed_tokens['refresh'], token_pair['refresh'])
+
+        reused_refresh_response = self.client.post(
+            '/api/token/refresh/',
+            data=f'{{"refresh":"{token_pair["refresh"]}"}}',
+            content_type='application/json',
+        )
+        self.assertEqual(reused_refresh_response.status_code, 401)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {refreshed_tokens['access']}"
+        )
+        update_response = self.client.patch(
+            f'/api/productos/{self.producto.pk}/',
+            data='{"stock":8}',
+            content_type='application/json',
+        )
+        self.assertEqual(update_response.status_code, 200)
+        self.assertEqual(update_response.json()['stock'], 8)
 
 
 class CatalogoCrudTests(TestCase):
