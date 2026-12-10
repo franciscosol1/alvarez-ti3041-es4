@@ -9,13 +9,26 @@ from django.db.models import Avg, Count, Sum
 from django.shortcuts import redirect, render
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 
 from .forms import ConsultaClienteForm, ProductoForm
 from .models import ConsultaCliente, Producto
+from .serializers import ProductoSerializer
 
 
 DATOS_PATH = Path(__file__).parent / 'data' / 'productos.json'
 STOCK_CRITICO_UMBRAL = 5
+
+
+class ProductoListAPIView(ListAPIView):
+    queryset = Producto.objects.all()
+    serializer_class = ProductoSerializer
+
+
+class ProductoDetailAPIView(RetrieveAPIView):
+    queryset = Producto.objects.all()
+    serializer_class = ProductoSerializer
+
 
 IMAGENES_PRODUCTOS = {
   1: 'martillo.png',

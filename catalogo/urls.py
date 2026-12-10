@@ -6,6 +6,8 @@ from . import views
 app_name = 'catalogo'
 
 urlpatterns = [
+    path('api/productos/', views.ProductoListAPIView.as_view(), name='api_productos'),
+    path('api/productos/<int:pk>/', views.ProductoDetailAPIView.as_view(), name='api_producto_detalle'),
     path('', views.landing, name='landing'),
     path('catalogo/', views.lista_productos, name='lista'),
     path('reportes/categorias/', views.reporte_categorias, name='reporte_categorias'),

@@ -10,6 +10,46 @@ from .models import ConsultaCliente, Producto
 from .views import STOCK_CRITICO_UMBRAL
 
 
+class ProductoAPITests(TestCase):
+    def setUp(self):
+        self.producto = Producto.objects.create(
+            nombre='Martillo',
+            categoria='Herramientas',
+            precio='12.50',
+            stock=5,
+        )
+
+    def test_product_list_returns_json_with_all_products(self):
+        response = self.client.get('/api/productos/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': self.producto.pk,
+            'nombre': 'Martillo',
+            'categoria': 'Herramientas',
+            'precio': '12.50',
+            'stock': 5,
+        }])
+
+    def test_product_detail_returns_json_for_existing_product(self):
+        response = self.client.get(f'/api/productos/{self.producto.pk}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            'id': self.producto.pk,
+            'nombre': 'Martillo',
+            'categoria': 'Herramientas',
+            'precio': '12.50',
+            'stock': 5,
+        })
+
+    def test_product_detail_returns_json_404_for_missing_product(self):
+        response = self.client.get('/api/productos/99999/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response['Content-Type'], 'application/json')
+
+
 class CatalogoCrudTests(TestCase):
     def setUp(self):
         self.staff = get_user_model().objects.create_user(
