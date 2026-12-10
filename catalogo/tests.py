@@ -49,6 +49,51 @@ class ProductoAPITests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response['Content-Type'], 'application/json')
 
+    def test_product_create_returns_created_product(self):
+        response = self.client.post(
+            '/api/productos/',
+            data='{"nombre":"Taladro","categoria":"Herramientas","precio":"89.90","stock":3}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['nombre'], 'Taladro')
+        self.assertTrue(Producto.objects.filter(nombre='Taladro').exists())
+
+    def test_product_update_supports_put_and_patch(self):
+        put_response = self.client.put(
+            f'/api/productos/{self.producto.pk}/',
+            data='{"nombre":"Martillo reforzado","categoria":"Herramientas","precio":"15.00","stock":8}',
+            content_type='application/json',
+        )
+        self.assertEqual(put_response.status_code, 200)
+        self.assertEqual(put_response.json()['nombre'], 'Martillo reforzado')
+
+        patch_response = self.client.patch(
+            f'/api/productos/{self.producto.pk}/',
+            data='{"stock":10}',
+            content_type='application/json',
+        )
+        self.assertEqual(patch_response.status_code, 200)
+        self.assertEqual(patch_response.json()['stock'], 10)
+
+    def test_product_delete_returns_no_content_and_removes_product(self):
+        response = self.client.delete(f'/api/productos/{self.producto.pk}/')
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
+
+    def test_invalid_product_data_returns_400(self):
+        response = self.client.post(
+            '/api/productos/',
+            data='{"nombre":"Taladro","categoria":"Herramientas","precio":"0","stock":-1}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('precio', response.json())
+        self.assertIn('stock', response.json())
+
 
 class CatalogoCrudTests(TestCase):
     def setUp(self):
